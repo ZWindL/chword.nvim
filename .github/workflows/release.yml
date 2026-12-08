@@ -14,11 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             lib: libchword.dylib
             asset: libchword-aarch64-apple-darwin.dylib
-          - os: macos-13
+          - os: macos-15
             target: x86_64-apple-darwin
             lib: libchword.dylib
             asset: libchword-x86_64-apple-darwin.dylib

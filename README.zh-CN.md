@@ -31,19 +31,19 @@ https://github.com/user-attachments/assets/3bd6460e-a239-4c58-a730-03c746122a52
 ## 环境要求
 
 - Neovim >= 0.9（内置 LuaJIT FFI）
-- `curl` 用于从 GitHub Releases 下载预编译二进制（macOS、Linux 和 Windows 10+ 均已自带）
+- `curl`（Windows 下支持自动降级为系统内置 PowerShell）用于从 GitHub Releases 下载预编译二进制 —— macOS、Linux、Windows 10/11 均已自带
 - **可选**：Rust 工具链（`cargo`）—— 仅在从源码编译或目标平台无预编译产物时需要
 
 ## 安装
 
-`chword.nvim` 在 GitHub Releases 中提供 **macOS (arm64 / x86_64)**、**Linux (x86_64 / arm64)** 与 **Windows (x86_64)** 的预编译动态库，并附带 `SHA256SUMS.txt` 校验。
-根目录的 `build.lua` 会自动下载匹配当前平台的预编译二进制，若离线或不支持当前架构则自动降级为 `cargo build --release`。
+`chword.nvim` 在 GitHub Releases 中提供 **macOS (arm64 / x86_64)**、**Linux (x86_64 / arm64)** 与 **Windows (x86_64，静态链接 CRT，无需额外安装 VC++ 运行库)** 的预编译动态库，并附带 `SHA256SUMS.txt` 校验。
+根目录的 `build.lua` 会自动下载匹配当前平台的预编译二进制（Windows 下自动兼容 Schannel 代理证书检查及 PowerShell 兜底），若离线或不支持当前架构则自动降级为 `cargo build --release`。
 
 ### [lazy.nvim](https://github.com/folke/lazy.nvim)（推荐，无需安装 Rust）
 
 ```lua
 {
-  "zwindl/chword.nvim",
+  "ZWindL/chword.nvim",
   version = "*", -- 锁定最新 Release tag 以匹配预编译二进制
   -- lazy.nvim 会自动执行根目录的 build.lua（优先下载预编译 -> 失败时回退 cargo 编译）
   opts = {},
@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/3bd6460e-a239-4c58-a730-03c746122a52
 
 ```lua
 {
-  "zwindl/chword.nvim",
+  "ZWindL/chword.nvim",
   build = "cargo build --release",
   opts = {},
 }
@@ -63,7 +63,7 @@ https://github.com/user-attachments/assets/3bd6460e-a239-4c58-a730-03c746122a52
 ### [vim-plug](https://github.com/junegunn/vim-plug)
 
 ```vim
-Plug 'zwindl/chword.nvim', { 'tag': '*', 'do': 'nvim -l build.lua' }
+Plug 'ZWindL/chword.nvim', { 'tag': '*', 'do': 'nvim -l build.lua' }
 ```
 
 然后在 Lua 配置中启用：

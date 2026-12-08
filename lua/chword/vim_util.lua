@@ -2,6 +2,38 @@ local utf8 = require("chword.utf8")
 
 local M = {}
 
+---@return boolean
+function M.is_windows()
+  return vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
+end
+
+---@return boolean
+function M.is_macos()
+  return vim.fn.has("mac") == 1 or vim.fn.has("macunix") == 1
+end
+
+---Join path segments using the host OS separator (compatible with Neovim >= 0.9).
+---@param ... string
+---@return string
+function M.join_path(...)
+  local sep = M.is_windows() and "\\" or "/"
+  local parts = { ... }
+  local cleaned = {}
+  for i, part in ipairs(parts) do
+    if part and part ~= "" then
+      local p = M.is_windows() and part:gsub("/", "\\") or part
+      if i > 1 then
+        p = p:gsub("^[\\/]+", "")
+      end
+      if i < #parts then
+        p = p:gsub("[\\/]+$", "")
+      end
+      cleaned[#cleaned + 1] = p
+    end
+  end
+  return table.concat(cleaned, sep)
+end
+
 ---Read a single 1-based line from `bufnr`.
 ---@param bufnr integer
 ---@param lnum integer
@@ -52,9 +84,9 @@ end
 ---Return the platform-specific native shared library filename.
 ---@return string
 function M.lib_filename()
-  if vim.fn.has("mac") == 1 or vim.fn.has("macunix") == 1 then
+  if M.is_macos() then
     return "libchword.dylib"
-  elseif vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1 then
+  elseif M.is_windows() then
     return "chword.dll"
   end
   return "libchword.so"
@@ -72,24 +104,24 @@ function M.prebuilt_target()
   local norm_arch
   if arch == "arm64" or arch == "aarch64" then
     norm_arch = "aarch64"
-  elseif arch == "x86_64" or arch == "amd64" then
+  elseif arch == "x86_64" or arch == "amd64" or arch == "x64" then
     norm_arch = "x86_64"
   else
     return nil, nil
   end
 
-  if sys == "darwin" then
+  if M.is_macos() or sys == "darwin" then
     local triple = norm_arch .. "-apple-darwin"
     return triple, "libchword-" .. triple .. ".dylib"
-  elseif sys == "linux" then
-    local triple = norm_arch .. "-unknown-linux-gnu"
-    return triple, "libchword-" .. triple .. ".so"
-  elseif sys:find("windows", 1, true) or sys:find("mingw", 1, true) or sys:find("msys", 1, true) then
+  elseif M.is_windows() or sys:find("windows", 1, true) or sys:find("mingw", 1, true) or sys:find("msys", 1, true) then
     if norm_arch ~= "x86_64" then
       return nil, nil
     end
     local triple = "x86_64-pc-windows-msvc"
     return triple, "chword-" .. triple .. ".dll"
+  elseif sys == "linux" then
+    local triple = norm_arch .. "-unknown-linux-gnu"
+    return triple, "libchword-" .. triple .. ".so"
   end
 
   return nil, nil

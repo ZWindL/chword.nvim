@@ -554,13 +554,16 @@ test("Prebuilt target detection and GitHub Release URL generation", function()
   local triple, asset = vim_util.prebuilt_target()
   ok(triple ~= nil and asset ~= nil, "current host should map to a prebuilt target")
 
-  local tag_url, tag_sums = build.release_urls("zwindl/chword.nvim", asset, "v0.1.0")
-  eq(tag_url, "https://github.com/zwindl/chword.nvim/releases/download/v0.1.0/" .. asset)
-  eq(tag_sums, "https://github.com/zwindl/chword.nvim/releases/download/v0.1.0/SHA256SUMS.txt")
+  local tag_url, tag_sums = build.release_urls("ZWindL/chword.nvim", asset, "v0.1.0")
+  eq(tag_url, "https://github.com/ZWindL/chword.nvim/releases/download/v0.1.0/" .. asset)
+  eq(tag_sums, "https://github.com/ZWindL/chword.nvim/releases/download/v0.1.0/SHA256SUMS.txt")
 
-  local latest_url, latest_sums = build.release_urls("zwindl/chword.nvim", asset, nil)
-  eq(latest_url, "https://github.com/zwindl/chword.nvim/releases/latest/download/" .. asset)
-  eq(latest_sums, "https://github.com/zwindl/chword.nvim/releases/latest/download/SHA256SUMS.txt")
+  local latest_url, latest_sums = build.release_urls("ZWindL/chword.nvim", asset, nil)
+  eq(latest_url, "https://github.com/ZWindL/chword.nvim/releases/latest/download/" .. asset)
+  eq(latest_sums, "https://github.com/ZWindL/chword.nvim/releases/latest/download/SHA256SUMS.txt")
+
+  local joined = vim_util.join_path("/a/b/", "/c", "d.dll")
+  ok(joined:find("a", 1, true) and joined:find("d.dll", 1, true), "join_path should combine segments cleanly")
 end)
 
 io.write(string.format("\n=== Summary: %d passed, %d failed ===\n\n", passed, failed))

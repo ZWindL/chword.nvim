@@ -31,19 +31,19 @@ In Vim/Neovim, native `w` / `b` / `e` / `ge` and `iw` / `aw` rely on whitespace 
 ## Requirements
 
 - Neovim >= 0.9 (with built-in LuaJIT FFI)
-- `curl` for downloading prebuilt binaries from GitHub Releases (preinstalled on macOS, Linux, and Windows 10+)
+- `curl` (or PowerShell on Windows) for downloading prebuilt binaries from GitHub Releases — preinstalled on macOS, Linux, and Windows 10/11
 - **Optional**: Rust toolchain (`cargo`) — only needed if building from source or on platforms without a prebuilt release binary
 
 ## Installation
 
-`chword.nvim` publishes prebuilt binaries for **macOS (arm64 / x86_64)**, **Linux (x86_64 / arm64)**, and **Windows (x86_64)** on GitHub Releases, complete with `SHA256SUMS.txt` verification.
-The root `build.lua` script automatically downloads the matching binary for your platform and falls back to `cargo build --release` if needed.
+`chword.nvim` publishes prebuilt binaries for **macOS (arm64 / x86_64)**, **Linux (x86_64 / arm64)**, and **Windows (x86_64, statically linked CRT — no VC++ Redistributable required)** on GitHub Releases, complete with `SHA256SUMS.txt` verification.
+The root `build.lua` script automatically downloads the matching binary for your platform (with `--ssl-no-revoke` / PowerShell fallback on Windows) and falls back to `cargo build --release` if needed.
 
 ### [lazy.nvim](https://github.com/folke/lazy.nvim) (recommended, no Rust required)
 
 ```lua
 {
-  "zwindl/chword.nvim",
+  "ZWindL/chword.nvim",
   version = "*", -- pin to latest release tag to match prebuilt binaries
   -- lazy.nvim automatically runs root `build.lua` (download prebuilt -> cargo fallback)
   opts = {},
@@ -54,7 +54,7 @@ If you prefer building from source (e.g. tracking `main` without prebuilt binari
 
 ```lua
 {
-  "zwindl/chword.nvim",
+  "ZWindL/chword.nvim",
   build = "cargo build --release",
   opts = {},
 }
@@ -63,7 +63,7 @@ If you prefer building from source (e.g. tracking `main` without prebuilt binari
 ### [vim-plug](https://github.com/junegunn/vim-plug)
 
 ```vim
-Plug 'zwindl/chword.nvim', { 'tag': '*', 'do': 'nvim -l build.lua' }
+Plug 'ZWindL/chword.nvim', { 'tag': '*', 'do': 'nvim -l build.lua' }
 ```
 
 Then in your Lua config:

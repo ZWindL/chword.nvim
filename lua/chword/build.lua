@@ -2,7 +2,7 @@ local vim_util = require("chword.vim_util")
 
 local M = {}
 
-local DEFAULT_REPO = "zwindl/chword.nvim"
+local DEFAULT_REPO = "ZWindL/chword.nvim"
 
 local function run_cmd(cmd, cwd)
   local ok, obj_or_err = pcall(vim.system, cmd, { cwd = cwd, text = true })
@@ -100,25 +100,78 @@ local function parse_expected_sha256(checksums_text, asset_name)
   return nil
 end
 
-local function download_file(url, dest_path)
-  if vim.fn.executable("curl") ~= 1 then
+local function download_with_curl(url, dest_path, extra_args)
+  local curl_bin = vim_util.is_windows() and (vim.fn.executable("curl.exe") == 1 and "curl.exe" or "curl") or "curl"
+  if vim.fn.executable(curl_bin) ~= 1 then
     return false, "`curl` not found in PATH"
   end
-  local ok, _, err = run_cmd({
-    "curl",
+
+  local cmd = {
+    curl_bin,
     "-fsSL",
     "--retry",
     "2",
     "--connect-timeout",
     "15",
-    "-o",
-    dest_path,
-    url,
-  })
+  }
+  for _, arg in ipairs(extra_args or {}) do
+    cmd[#cmd + 1] = arg
+  end
+  cmd[#cmd + 1] = "-o"
+  cmd[#cmd + 1] = dest_path
+  cmd[#cmd + 1] = url
+
+  local ok, _, err = run_cmd(cmd)
   if not ok then
     return false, err ~= "" and err or ("curl failed for " .. url)
   end
   return true, nil
+end
+
+local function download_with_powershell(url, dest_path)
+  local ps_bin = vim.fn.executable("pwsh") == 1 and "pwsh"
+    or (vim.fn.executable("powershell") == 1 and "powershell" or nil)
+  if not ps_bin then
+    return false, "powershell not found in PATH"
+  end
+
+  -- Escape single quotes for PowerShell single-quoted string literals.
+  local safe_url = url:gsub("'", "''")
+  local safe_dst = dest_path:gsub("'", "''")
+  local script = string.format(
+    "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; "
+      .. "Invoke-WebRequest -UseBasicParsing -Uri '%s' -OutFile '%s'",
+    safe_url,
+    safe_dst
+  )
+  local ok, _, err = run_cmd({ ps_bin, "-NoProfile", "-NonInteractive", "-Command", script })
+  if not ok then
+    return false, err ~= "" and err or ("PowerShell download failed for " .. url)
+  end
+  return true, nil
+end
+
+local function download_file(url, dest_path)
+  local ok, err = download_with_curl(url, dest_path)
+  if ok then
+    return true, nil
+  end
+
+  if vim_util.is_windows() then
+    -- Windows Schannel curl often fails on CRL/OCSP checks behind proxies; retry with --ssl-no-revoke.
+    local retry_ok = download_with_curl(url, dest_path, { "--ssl-no-revoke" })
+    if retry_ok then
+      return true, nil
+    end
+    -- Final fallback on Windows: native PowerShell Invoke-WebRequest.
+    local ps_ok, ps_err = download_with_powershell(url, dest_path)
+    if ps_ok then
+      return true, nil
+    end
+    return false, string.format("%s; PowerShell fallback failed: %s", tostring(err), tostring(ps_err))
+  end
+
+  return false, err
 end
 
 ---Download a prebuilt shared library from GitHub Releases into `lua/chword/`.
@@ -137,7 +190,7 @@ function M.download_prebuilt(opts)
   local version = opts.version or M.detect_tag(root)
   local asset_url, sums_url = M.release_urls(repo, asset, version)
 
-  local dst_path = root .. "/lua/chword/" .. vim_util.lib_filename()
+  local dst_path = vim_util.join_path(root, "lua", "chword", vim_util.lib_filename())
   local tmp_path = dst_path .. ".tmp"
   local sums_tmp = dst_path .. ".sha256.tmp"
 
@@ -172,7 +225,7 @@ function M.download_prebuilt(opts)
     end
   end
 
-  if vim.fn.has("win32") == 0 and vim.fn.has("win64") == 0 then
+  if not vim_util.is_windows() then
     pcall(vim.uv.fs_chmod, tmp_path, 493) -- 0755
   end
 
@@ -180,7 +233,8 @@ function M.download_prebuilt(opts)
   local rename_ok, rename_err = vim.uv.fs_rename(tmp_path, dst_path)
   if not rename_ok then
     pcall(vim.uv.fs_unlink, tmp_path)
-    return false, "failed to install downloaded binary: " .. tostring(rename_err)
+    local hint = vim_util.is_windows() and " (if chword.dll is currently loaded, restart Neovim and retry)" or ""
+    return false, "failed to install downloaded binary: " .. tostring(rename_err) .. hint
   end
 
   return true, string.format("downloaded prebuilt %s (%s) -> %s", asset, version or "latest", dst_path)
@@ -201,12 +255,13 @@ function M.build_from_source()
   end
 
   local fname = vim_util.lib_filename()
-  local src_lib = root .. "/target/release/" .. fname
-  local dst_lib = root .. "/lua/chword/" .. fname
+  local src_lib = vim_util.join_path(root, "target", "release", fname)
+  local dst_lib = vim_util.join_path(root, "lua", "chword", fname)
 
   local copy_ok, copy_err = vim.uv.fs_copyfile(src_lib, dst_lib)
   if not copy_ok then
-    return false, string.format("failed to copy %s -> %s (%s)", src_lib, dst_lib, tostring(copy_err))
+    local hint = vim_util.is_windows() and " (if chword.dll is currently loaded, restart Neovim and retry)" or ""
+    return false, string.format("failed to copy %s -> %s (%s)%s", src_lib, dst_lib, tostring(copy_err), hint)
   end
 
   return true, "built from source -> " .. dst_lib

@@ -1,0 +1,4 @@
+# Statically link MSVC CRT on Windows so prebuilt `chword.dll` runs
+# out-of-the-box without requiring the Visual C++ Redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

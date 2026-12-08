@@ -60,10 +60,10 @@ function M.candidate_paths()
   end
 
   -- Prebuilt / installed library locations first, then local Cargo artifacts.
-  paths[#paths + 1] = root .. "/lua/chword/" .. fname
-  paths[#paths + 1] = root .. "/build/" .. fname
-  paths[#paths + 1] = root .. "/target/release/" .. fname
-  paths[#paths + 1] = root .. "/target/debug/" .. fname
+  paths[#paths + 1] = vim_util.join_path(root, "lua", "chword", fname)
+  paths[#paths + 1] = vim_util.join_path(root, "build", fname)
+  paths[#paths + 1] = vim_util.join_path(root, "target", "release", fname)
+  paths[#paths + 1] = vim_util.join_path(root, "target", "debug", fname)
 
   return paths
 end

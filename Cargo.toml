@@ -1,0 +1,19 @@
+[package]
+name = "chword"
+version = "0.1.0"
+edition = "2021"
+description = "ICU4X-powered multilingual word segmentation engine for chword.nvim"
+license = "MIT"
+
+[lib]
+name = "chword"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data", "auto"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

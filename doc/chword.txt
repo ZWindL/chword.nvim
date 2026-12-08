@@ -1,0 +1,229 @@
+*chword.txt*  Multilingual CJK word-segmentation motions and text objects
+
+==============================================================================
+CONTENTS                                                     *chword-contents*
+
+  1. Introduction ............................................... |chword|
+  2. Requirements & Encoding ............................. |chword-encoding|
+  3. Setup & Configuration ................................. |chword-config|
+  4. Vim Default Parity .................................... |chword-parity|
+  5. Mappings & Plug Targets ............................. |chword-mappings|
+  6. Segmentation Scope & Performance ....................... |chword-scope|
+  7. Plugin Coexistence ............................... |chword-coexistence|
+  8. Public Lua API ........................................... |chword-api|
+
+==============================================================================
+1. INTRODUCTION                                                       *chword*
+
+`chword.nvim` replaces Neovim's word motions (`w`, `b`, `e`, `ge`) and word
+text objects (`iw`, `aw`) with Unicode UAX #29 / dictionary-based word
+segmentation powered by Rust ICU4X (`icu_segmenter`).
+
+Key behaviors:
+- Accurate word boundaries for Chinese, Japanese, Thai, and other scripts
+  without spaces, while keeping uppercase `W`/`B`/`E`/`gE`/`iW`/`aW` native.
+- Pure ASCII lines automatically fall back to 100% native Vim behavior.
+- Mixed code + CJK comment/string lines respect buffer |'iskeyword'| on ASCII
+  runs and apply ICU4X segmentation to CJK runs.
+- Supports Normal, Visual (`v`, `V`, `<C-v>`), and Operator-pending modes
+  (`dw`, `cw`, `yw`, `de`, `db`, `dge`, `diw`, `ciw`, `daw`, counts, and `.`
+  dot-repeat).
+
+==============================================================================
+2. REQUIREMENTS & ENCODING                                   *chword-encoding*
+
+Requirements:
+- Neovim >= 0.9 with LuaJIT FFI support.
+- Prebuilt native library (`libchword.dylib`, `libchword.so`, or `chword.dll`)
+  automatically downloaded from GitHub Releases by `build.lua` (requires
+  `curl`), or compiled locally with `cargo build --release`.
+  To reinstall/rebuild at any time, run `:lua require("chword.build").build()`.
+
+UTF-8 Encoding:
+`chword.nvim` operates exclusively on UTF-8 buffer bytes.
+- Because Neovim's internal buffer |'encoding'| is always UTF-8, files encoded
+  in GBK, GB18030, Big5, Shift-JIS, etc. work normally as long as Neovim
+  decodes them via |'fileencoding'| / |'fileencodings'|.
+- If a line contains invalid UTF-8 bytes (for example, in a binary file), the
+  native library returns an error status without panicking and `chword.nvim`
+  safely falls back to native Vim.
+
+==============================================================================
+3. SETUP & CONFIGURATION                                       *chword-config*
+
+Call `require("chword").setup(opts)` in your Neovim configuration:
+>lua
+  require("chword").setup({
+    keymaps = {
+      enabled = true,
+      motions = { "w", "b", "e", "ge" },
+      textobjects = { "iw", "aw" },
+    },
+
+    merge_punctuation = true,
+    cjk_aw_fallback_iw = true,
+    respect_iskeyword = true,
+
+    fallback_pure_ascii = true,
+    fallback_handler = "native",
+    enabled = nil,
+    disabled_filetypes = {},
+    disabled_buftypes = { "prompt", "nofile" },
+
+    segment_scope = "auto",
+    max_line_bytes = 4096,
+    window_padding_bytes = 128,
+    cache_size = 64,
+
+    lib_path = nil,
+  })
+<
+
+Option reference:
+
+`keymaps.enabled` (boolean, default `true`)
+  When `true`, binds global keymaps for `keymaps.motions` and
+  `keymaps.textobjects` to their corresponding `<Plug>(chword-*)` targets.
+  Global mappings never overwrite buffer-local mappings set by ftplugins.
+
+`merge_punctuation` (boolean, default `true`)
+  When `true`, consecutive punctuation characters (such as `”，` or `...`) are
+  merged into a single punctuation token. When `false`, each punctuation
+  character is its own stop.
+
+`cjk_aw_fallback_iw` (boolean, default `true`)
+  Controls `aw` when a word has no adjacent whitespace (typical in pure CJK):
+  `aw` falls back to `iw`. When adjacent whitespace exists, native Vim `aw`
+  rules apply (trailing whitespace first, otherwise leading whitespace).
+
+`respect_iskeyword` (boolean, default `true`)
+  When `true`, pure ASCII runs on mixed lines follow the buffer's
+  |'iskeyword'| option. When `false`, the entire line is segmented by ICU4X.
+
+`fallback_pure_ascii` (boolean, default `true`)
+  When `true`, pure ASCII lines bypass `chword.nvim` and delegate to
+  `fallback_handler` (with cross-line peek at line boundaries so `w`/`b`
+  crossing into CJK lines still work seamlessly).
+
+`fallback_handler` (`"native"` | `function(ctx)`, default `"native"`)
+  Target invoked when falling back. `"native"` emits raw Vim motions with zero
+  overhead. A function receives `{ action, mode, count, operator, bufnr, winid }`
+  and may execute custom logic or return a key sequence string.
+
+`enabled` (`nil` | `function(bufnr, winid): boolean`, default `nil`)
+  Optional dynamic predicate checked before activating `chword.nvim`.
+
+`disabled_filetypes` (`string[]`, default `{}`)
+  List of |'filetype'| values where `chword.nvim` always falls back.
+
+`disabled_buftypes` (`string[]`, default `{ "prompt", "nofile" }`)
+  List of |'buftype'| values where `chword.nvim` always falls back.
+
+`segment_scope` (`"auto"` | `"line"` | `"virtual_line"` | `"window"`, default `"auto"`)
+  Controls how much text around the cursor is passed to ICU4X. See
+  |chword-scope|.
+
+`max_line_bytes` (integer, default `4096`)
+  Threshold in bytes for `segment_scope = "auto"`. Lines longer than this
+  automatically switch from `"line"` to `"window"` mode.
+
+`window_padding_bytes` (integer, default `128`)
+  Extra context bytes included on each side of `"virtual_line"` and `"window"`
+  slices (UTF-8 char-aligned) to prevent splitting multi-character words at
+  slice or wrap boundaries.
+
+`cache_size` (integer, default `64`)
+  Maximum number of `(bufnr, changedtick, lnum)` entries kept in the LRU cache.
+
+`lib_path` (`string?`, default `nil`)
+  Optional explicit path to `libchword.dylib` / `libchword.so` / `chword.dll`.
+
+==============================================================================
+4. VIM DEFAULT PARITY                                          *chword-parity*
+
+The following option settings match native Vim behavior as closely as possible:
+
+  Option                 Vim-Parity Value  Notes
+  ----------------------------------------------------------------------------
+  merge_punctuation      `true`            Groups consecutive non-keyword
+                                           punctuation into one word token.
+  respect_iskeyword      `true`            Honors `'iskeyword'` on ASCII code
+                                           runs in mixed lines.
+  fallback_pure_ascii    `true`            100% native Vim on pure ASCII lines
+                                           (including `cw`, `d2w`, `2diw`).
+  cjk_aw_fallback_iw     `true`            Matches native `aw` whenever spaces
+                                           exist; degrades cleanly to `iw`
+                                           without spaces.
+  fallback_handler       `"native"`        Uses native Vim motions on fallback.
+
+==============================================================================
+5. MAPPINGS & PLUG TARGETS                                   *chword-mappings*
+
+`chword.nvim` always registers the following `<Plug>` targets:
+
+  Target                Modes        Description
+  ----------------------------------------------------------------------------
+  |<Plug>(chword-w)|    `n`, `x`, `o`  Move/operate to next word start
+  |<Plug>(chword-b)|    `n`, `x`, `o`  Move/operate to previous word start
+  |<Plug>(chword-e)|    `n`, `x`, `o`  Move/operate to word end (inclusive)
+  |<Plug>(chword-ge)|   `n`, `x`, `o`  Move/operate to previous word end
+  |<Plug>(chword-iw)|   `x`, `o`       Inner word text object
+  |<Plug>(chword-aw)|   `x`, `o`       A word text object
+
+==============================================================================
+6. SEGMENTATION SCOPE & PERFORMANCE                             *chword-scope*
+
+- `"line"`: Segments the full physical line and caches tokens by
+  `(bufnr, changedtick, lnum)` in an LRU cache.
+- `"virtual_line"`: Estimates the current soft-wrapped screen line range and
+  expands both ends by `window_padding_bytes` so words crossing soft-wrap
+  boundaries are never bisected.
+- `"window"`: Segments a fixed sliding byte window centered on the cursor with
+  `window_padding_bytes` safety margin and caches the active slice.
+- `"auto"` (default): Uses `"line"` for lines up to `max_line_bytes` and
+  automatically switches to `"window"` for very long lines.
+
+==============================================================================
+7. PLUGIN COEXISTENCE                                     *chword-coexistence*
+
+1. Buffer-local ftplugin mappings take precedence automatically because
+   `chword.nvim` only installs global mappings.
+2. To delegate text objects to `mini.ai` while keeping `chword.nvim` motions:
+>lua
+   require("chword").setup({
+     keymaps = { enabled = true, motions = { "w", "b", "e", "ge" }, textobjects = {} },
+   })
+<
+3. To chain with `nvim-spider` on pure ASCII lines:
+>lua
+   require("chword").setup({
+     fallback_handler = function(ctx)
+       if ctx.action == "w" or ctx.action == "b" or ctx.action == "e" or ctx.action == "ge" then
+         require("spider").motion(ctx.action)
+         return
+       end
+       return ctx.action
+     end,
+   })
+<
+
+==============================================================================
+8. PUBLIC LUA API                                                 *chword-api*
+
+                                                       *chword.is_available()*
+`require("chword").is_available()`
+  Returns `true` if the Rust ICU4X shared library loaded and passed the ABI
+  version check.
+
+                                                       *chword.segment_line()*
+`require("chword").segment_line({text}, [{opts}])`
+  Segments UTF-8 string `{text}` and returns a list of token tables:
+  `{ start, end_pos, last_char_start, kind, flags }` (0-based byte offsets),
+  or `nil` if the native library is unavailable or `{text}` is invalid UTF-8.
+
+                                                        *chword.clear_cache()*
+`require("chword").clear_cache()`
+  Clears internal segmentation caches.
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:

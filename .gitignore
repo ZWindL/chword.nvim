@@ -1,0 +1,8 @@
+/target
+/lua/chword/*.so
+/lua/chword/*.dylib
+/lua/chword/*.dll
+/doc/tags
+/notes/
+*.log
+.DS_Store

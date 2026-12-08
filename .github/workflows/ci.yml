@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Rust unit tests
+        run: cargo test --verbose
+
+      - name: Build release cdylib
+        run: cargo build --release
+
+      - name: Install Neovim
+        uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: Run Neovim integration tests
+        run: nvim --headless --clean -i NONE -u tests/nvim/run.lua
+
+      - name: Verify Vimdoc helptags generation
+        run: nvim --headless --clean -i NONE -c "helptags doc" -c "qa!"
